@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Music Therapy for Kids</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1640029074/camera_utils.js" crossorigin="anonymous"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#0d0d12;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#fff}
+
+/* ── NAV ── */
+nav{position:fixed;top:0;left:0;right:0;z-index:200;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:linear-gradient(to bottom,rgba(0,0,0,0.72),transparent);pointer-events:none}
+nav>*{pointer-events:all}
+.brand{font-size:15px;font-weight:700;letter-spacing:-.3px;color:#fff;white-space:nowrap}
+.brand em{color:#c4aaff;font-style:normal;font-size:12px;font-weight:400;margin-left:6px;opacity:.85}
+.tabs{display:flex;gap:2px;background:rgba(255,255,255,0.1);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.15);border-radius:12px;padding:3px}
+.tab{padding:6px 13px;border:none;background:transparent;border-radius:9px;font-size:12px;font-weight:500;color:rgba(255,255,255,.6);cursor:pointer;transition:all .2s;white-space:nowrap}
+.tab.on{background:rgba(255,255,255,0.18);color:#fff;backdrop-filter:blur(8px)}
+.tab.locked{opacity:.55}
+.tab.locked::after{content:'🔒';font-size:9px;margin-left:4px}
+.nav-r{display:flex;align-items:center;gap:8px}
+.lang-toggle{display:flex;gap:2px;background:rgba(255,255,255,0.1);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.15);border-radius:10px;padding:3px}
+.lang-btn{padding:5px 11px;border:none;background:transparent;border-radius:7px;font-size:11px;font-weight:600;color:rgba(255,255,255,.55);cursor:pointer;transition:all .2s}
+.lang-btn.on{background:rgba(255,255,255,0.18);color:#fff}
+
+/* ── SCREENS ── */
+.screen{position:fixed;inset:0;display:none}
+.screen.on{display:block}
+
+/* ══════════════════════════════════
+   MODE A — MAGIC NOTES
+══════════════════════════════════ */
+#modeA{background:#000}
+#videoEl{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#overlayCanvas{position:absolute;inset:0;width:100%;height:100%}
+.cam-start-btn{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:14px 32px;background:rgba(139,111,207,.85);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.25);border-radius:14px;font-size:15px;font-weight:600;color:#fff;cursor:pointer;transition:all .2s;z-index:10}
+.cam-start-btn:hover{background:rgba(139,111,207,1)}
+.cam-status-badge{position:absolute;top:66px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.5);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:5px 14px;font-size:11px;color:rgba(255,255,255,.7);white-space:nowrap;z-index:10;text-align:center;max-width:90%}
+.gesture-hint{position:absolute;top:66px;right:16px;background:rgba(0,0,0,0.45);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:8px 13px;font-size:10.5px;color:rgba(255,255,255,.65);line-height:1.8;display:none;max-width:220px;z-index:10}
+.gesture-hint.show{display:block}
+
+/* Therapy panel — LEFT side, vertical, doesn't block the centered note circle */
+.therapy-panel{position:absolute;left:16px;top:50%;transform:translateY(-50%);width:250px;max-height:78vh;overflow-y:auto;background:rgba(0,0,0,0.45);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.12);border-radius:16px;padding:16px 16px;pointer-events:none;scrollbar-width:thin}
+.therapy-panel h3{font-size:13px;color:#c4aaff;margin-bottom:6px;line-height:1.4}
+.therapy-panel p{font-size:11.5px;color:rgba(255,255,255,.78);line-height:1.7;margin-bottom:10px}
+.therapy-panel .good-for{display:inline-block;font-size:10.5px;background:rgba(196,170,255,0.15);border:1px solid rgba(196,170,255,0.3);border-radius:20px;padding:3px 11px;color:#c4aaff;line-height:1.5}
+
+/* ══════════════════════════════════
+   MODE B / C — DISABLED PLACEHOLDER
+══════════════════════════════════ */
+.locked-screen{background:radial-gradient(ellipse at 30% 30%,#1a1040 0%,#0d0d18 60%,#070710 100%);padding:20px}
+.screen.on.locked-screen{display:flex;align-items:center;justify-content:center}
+.locked-card{max-width:440px;width:100%;background:rgba(255,255,255,0.05);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:28px 26px;text-align:center}
+.locked-card .icon{font-size:38px;margin-bottom:10px}
+.locked-card h3{font-size:15px;color:#fff;margin-bottom:10px;line-height:1.4}
+.locked-card .lock-tag{display:inline-block;font-size:10px;color:rgba(255,255,255,.5);background:rgba(255,255,255,.08);border-radius:20px;padding:3px 10px;margin-bottom:14px}
+.locked-card p.desc{font-size:12px;color:rgba(255,255,255,.7);line-height:1.7;margin-bottom:10px;text-align:left}
+.locked-card .good-for{display:inline-block;font-size:10.5px;background:rgba(244,162,97,0.12);border:1px solid rgba(244,162,97,0.3);border-radius:20px;padding:3px 11px;color:#f4a261;margin-bottom:18px}
+.locked-card .cta{font-size:13px;color:#fff;background:linear-gradient(135deg,#8b6fcf,#c4aaff);border-radius:12px;padding:11px 18px;font-weight:600;line-height:1.5}
+.locked-card .cta span{display:block;font-size:11px;font-weight:400;opacity:.85;margin-top:2px}
+
+/* ── TOAST ── */
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,0.15);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:13px;font-weight:500;padding:8px 20px;border-radius:24px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:999;white-space:nowrap}
+#toast.show{opacity:1}
+
+@media (max-width:640px){
+  .therapy-panel{left:8px;right:8px;width:auto;top:auto;bottom:8px;transform:none;max-height:34vh}
+  .gesture-hint{top:62px;right:8px;left:8px;max-width:none}
+  .brand em{display:none}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="brand" id="brandTxt">Music Therapy <em>for kids</em></div>
+  <div class="tabs">
+    <button class="tab on" id="tabA" onclick="go('A')">Magic Notes</button>
+    <button class="tab locked" id="tabB" onclick="go('B')">Touch &amp; Feel</button>
+    <button class="tab locked" id="tabC" onclick="go('C')">Rhythm Arcade</button>
+  </div>
+  <div class="nav-r">
+    <div class="lang-toggle">
+      <button class="lang-btn on" id="langEN" onclick="setLang('en')">EN</button>
+      <button class="lang-btn" id="langZH" onclick="setLang('zh')">繁中</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ══ MODE A — MAGIC NOTES ══ -->
+<div id="modeA" class="screen on">
+  <video id="videoEl" playsinline autoplay muted></video>
+  <canvas id="overlayCanvas"></canvas>
+  <button class="cam-start-btn" id="camStartBtn" onclick="startCam()">Start Camera</button>
+  <div class="cam-status-badge" id="camStatus" style="display:none"></div>
+  <div class="gesture-hint" id="gestureHint"></div>
+  <div class="therapy-panel" id="therapyA"></div>
+</div>
+
+<!-- ══ MODE B — LOCKED ══ -->
+<div id="modeB" class="screen locked-screen">
+  <div class="locked-card" id="cardB"></div>
+</div>
+
+<!-- ══ MODE C — LOCKED ══ -->
+<div id="modeC" class="screen locked-screen">
+  <div class="locked-card" id="cardC"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ════════════════════════════════════════
+   i18n
+════════════════════════════════════════ */
+const I18N = {
+  en: {
+    brand: 'Music Therapy <em>for kids</em>',
+    tabA: 'Magic Notes',
+    tabB: 'Touch & Feel',
+    tabC: 'Rhythm Arcade',
+    startCam: 'Start Camera',
+    retryCam: 'Retry Camera',
+    requesting: 'Requesting camera…',
+    camActive: 'Hand tracking active — point your index finger at a note',
+    camDenied: 'Camera access denied. Please allow camera permission and tap retry.',
+    gestureHint: '☝ Index finger → play notes<br>✊ Full fist (all 5 fingers curled) → pull notes inward<br>🖐 Open hand → spread notes out',
+    panelATitle: 'Magic Notes — Sensorimotor Coupling',
+    panelABody: 'When your child waves their hand and a musical note instantly appears, their brain is linking movement with sound — therapists call this sensorimotor coupling. It\u2019s a bit like clapping along to music, but more immersive because they see themselves on screen. Great for building coordination and body awareness.',
+    panelAGood: 'Good for: hand-eye coordination & body awareness',
+    lockIcon: '🔒',
+    lockTag: 'Coming soon',
+    titleB: 'Touch & Feel — Auditory Perception Training',
+    descB: 'Tapping a colorful circle and feeling a gentle little buzz while hearing its note helps connect touch, sight, and sound all at once. This is sometimes called auditory perception training — it helps kids understand cause and effect, and makes the connection between colors and sounds feel real and rewarding.',
+    goodB: 'Good for: sensory integration & cause-and-effect learning',
+    titleC: 'Rhythm Arcade — Rhythmic Auditory Stimulation',
+    descC: 'Tapping at just the right moment when a note reaches its target is a fun way to practice focus and patience. This is based on rhythmic auditory stimulation — a technique therapists use to help with attention span and self-control. It\u2019s basically a mini brain workout disguised as a game.',
+    goodC: 'Good for: concentration, timing & impulse control',
+    ctaTitle: 'Want to try this mode?',
+    ctaSub: 'Message me on Instagram @yvonne.builds 💜',
+    toastNote: (s,k) => `${s} ${k}`,
+    toastIn: '✊ Notes pulled in',
+    toastOut: '🖐 Notes spread out'
+  },
+  zh: {
+    brand: '音樂治療 <em>兒童專用</em>',
+    tabA: '魔法音符',
+    tabB: '觸摸感受',
+    tabC: '節奏冒險',
+    startCam: '開始鏡頭',
+    retryCam: '重新嘗試',
+    requesting: '正在請求相機權限…',
+    camActive: '手部追蹤已啟動 — 用食指指向音符即可彈奏',
+    camDenied: '相機權限被拒絕，請允許相機權限後重試。',
+    gestureHint: '☝ 食指 → 彈奏音符<br>✊ 完全握拳（五指全收）→ 音符向內縮<br>🖐 張開手掌 → 音符向外展開',
+    panelATitle: '魔法音符 — 感覺動作整合',
+    panelABody: '當孩子揮動手就能讓音符瞬間出現，大腦正在把動作和聲音連結起來——治療師稱這個過程為「感覺動作整合」。有點像跟著音樂拍手，但因為能在螢幕上看到自己，所以更加沉浸投入。非常適合培養協調能力與身體感知。',
+    panelAGood: '適合：手眼協調與身體感知',
+    lockIcon: '🔒',
+    lockTag: '即將推出',
+    titleB: '觸摸感受 — 聽覺感知訓練',
+    descB: '輕觸彩色圓圈、感受輕輕的震動，同時聽到對應的音符，能讓觸覺、視覺和聽覺同時連結起來。這在治療上稱為「聽覺感知訓練」，能幫助孩子理解因果關係，讓顏色與聲音之間的連結變得真實又有成就感。',
+    goodB: '適合：感覺統合與因果學習',
+    titleC: '節奏冒險 — 節奏聽覺刺激',
+    descC: '在音符抵達目標的那一瞬間輕觸，是練習專注力與耐心的有趣方式。這個概念來自「節奏聽覺刺激」，治療師常用這個技巧來幫助提升注意力和自我控制能力。簡單來說，就是一個披著遊戲外皮的小小大腦訓練。',
+    goodC: '適合：專注力、節奏感與衝動控制',
+    ctaTitle: '想試試這個模式嗎？',
+    ctaSub: '歡迎私訊 Instagram @yvonne.builds 💜',
+    toastNote: (s,k) => `${s} ${k}`,
+    toastIn: '✊ 音符向內縮',
+    toastOut: '🖐 音符向外展開'
+  }
+};
+let curLang = 'en';
+
+function setLang(lang) {
+  curLang = lang;
+  document.getElementById('langEN').classList.toggle('on', lang === 'en');
+  document.getElementById('langZH').classList.toggle('on', lang === 'zh');
+  renderI18n();
+}
+
+function renderI18n() {
+  const t = I18N[curLang];
+  document.getElementById('brandTxt').innerHTML = t.brand;
+  document.getElementById('tabA').textContent = t.tabA;
+  document.getElementById('tabB').textContent = t.tabB;
+  document.getElementById('tabC').textContent = t.tabC;
+  document.getElementById('gestureHint').innerHTML = t.gestureHint;
+
+  // Mode A therapy panel
+  document.getElementById('therapyA').innerHTML =
+    `<h3>${t.panelATitle}</h3><p>${t.panelABody}</p><span class="good-for">${t.panelAGood}</span>`;
+
+  // Camera button / status (only if not active)
+  if (!camActive) {
+    document.getElementById('camStartBtn').textContent = t.startCam;
+  }
+
+  // Locked cards B & C
+  document.getElementById('cardB').innerHTML = lockedCardHTML(t.titleB, t.descB, t.goodB, t);
+  document.getElementById('cardC').innerHTML = lockedCardHTML(t.titleC, t.descC, t.goodC, t);
+}
+
+function lockedCardHTML(title, desc, good, t) {
+  return `
+    <div class="icon">${t.lockIcon}</div>
+    <span class="lock-tag">${t.lockTag}</span>
+    <h3>${title}</h3>
+    <p class="desc">${desc}</p>
+    <span class="good-for">${good}</span>
+    <div class="cta">${t.ctaTitle}<span>${t.ctaSub}</span></div>
+  `;
+}
+
+/* ════════════════════════════════════════
+   NOTES
+════════════════════════════════════════ */
+const N = [
+  {s:'Do',  k:'C4', f:261.63, c:'#e05555', cR:224, cG:85,  cB:85},
+  {s:'Re',  k:'D4', f:293.66, c:'#e07832', cR:224, cG:120, cB:50},
+  {s:'Mi',  k:'E4', f:329.63, c:'#c9a800', cR:201, cG:168, cB:0},
+  {s:'Fa',  k:'F4', f:349.23, c:'#4caf6a', cR:76,  cG:175, cB:106},
+  {s:'Sol', k:'G4', f:392.00, c:'#2bb5a0', cR:43,  cG:181, cB:160},
+  {s:'La',  k:'A4', f:440.00, c:'#4a90d9', cR:74,  cG:144, cB:217},
+  {s:'Ti',  k:'B4', f:493.88, c:'#9b6ecf', cR:155, cG:110, cB:207},
+  {s:"Do'", k:'C5', f:523.25, c:'#ffffff', cR:255, cG:255, cB:255, textDark:true}
+];
+
+/* ════════════════════════════════════════
+   AUDIO
+════════════════════════════════════════ */
+const AC = new (window.AudioContext || window.webkitAudioContext)();
+function playNote(i, dur = 0.9) {
+  if (AC.state === 'suspended') AC.resume();
+  const n = N[i], t = AC.currentTime;
+  [[n.f, 'sine', 0.36, dur], [n.f * 2, 'triangle', 0.07, dur * 0.6]].forEach(([fr, tp, vol, d]) => {
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = tp; o.frequency.value = fr;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + d);
+    o.connect(g); g.connect(AC.destination);
+    o.start(t); o.stop(t + d);
+  });
+}
+
+/* ════════════════════════════════════════
+   HAPTICS
+════════════════════════════════════════ */
+function vibrate(pattern) {
+  if (navigator.vibrate) navigator.vibrate(pattern);
+}
+
+/* ════════════════════════════════════════
+   TOAST
+════════════════════════════════════════ */
+let _tt;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(_tt); _tt = setTimeout(() => el.classList.remove('show'), 1600);
+}
+
+/* ════════════════════════════════════════
+   MODE SWITCHING
+════════════════════════════════════════ */
+function go(m) {
+  ['A','B','C'].forEach(x => document.getElementById('mode'+x).classList.remove('on'));
+  document.getElementById('mode'+m).classList.add('on');
+  document.querySelectorAll('.tab').forEach((b,i) => b.classList.toggle('on', ['A','B','C'][i] === m));
+  if (m !== 'A') stopCam();
+  if (m === 'A') setTimeout(resizeOverlay, 60);
+}
+
+/* ════════════════════════════════════════
+   KEYBOARD (Mode A only)
+════════════════════════════════════════ */
+document.addEventListener('keydown', e => {
+  const i = parseInt(e.key) - 1;
+  if (i < 0 || i > 7) return;
+  const mA = document.getElementById('modeA').classList.contains('on');
+  if (mA && camActive) triggerCamDot(i);
+});
+
+/* ════════════════════════════════════════════════════════
+   MODE A — MAGIC NOTES
+   Full camera bg, circle layout, index-only play,
+   strict full-fist / open-hand zoom gestures
+════════════════════════════════════════════════════════ */
+const overlayCanvas = document.getElementById('overlayCanvas');
+const ovCtx = overlayCanvas.getContext('2d');
+const videoEl = document.getElementById('videoEl');
+let camActive = false, mpHands = null, mpCamera = null;
+let circleRadius = 0;
+let circleCenter = {x: 0, y: 0};
+const BASE_RADIUS_RATIO = 0.28;
+let radiusScale = 1.0;
+const hitCDA = new Array(8).fill(0);
+const dotAnims = new Array(8).fill(0);
+
+let notePosA = [];
+
+function computeNotePosA() {
+  const W = overlayCanvas.width, H = overlayCanvas.height;
+  circleCenter = {x: W / 2, y: H * 0.50};
+  const baseR = Math.min(W, H) * BASE_RADIUS_RATIO;
+  circleRadius = baseR * radiusScale;
+  notePosA = N.map((_, i) => {
+    const angle = (i / 8) * Math.PI * 2 - Math.PI / 2;
+    return {
+      x: circleCenter.x + Math.cos(angle) * circleRadius,
+      y: circleCenter.y + Math.sin(angle) * circleRadius
+    };
+  });
+}
+
+function resizeOverlay() {
+  overlayCanvas.width = window.innerWidth;
+  overlayCanvas.height = window.innerHeight;
+  computeNotePosA();
+}
+window.addEventListener('resize', resizeOverlay);
+setTimeout(resizeOverlay, 80);
+
+async function startCam() {
+  if (camActive) return;
+  const t = I18N[curLang];
+  const btn = document.getElementById('camStartBtn');
+  btn.textContent = t.requesting;
+  const st = document.getElementById('camStatus');
+  st.style.display = 'block'; st.textContent = t.requesting;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 1280}, height: {ideal: 720}, facingMode: 'user'}});
+    videoEl.srcObject = stream;
+    await new Promise(r => videoEl.onloadedmetadata = r);
+    videoEl.play();
+    camActive = true;
+    btn.style.display = 'none';
+    st.textContent = I18N[curLang].camActive;
+    document.getElementById('gestureHint').classList.add('show');
+    initMediaPipe();
+  } catch (e) {
+    st.textContent = I18N[curLang].camDenied;
+    btn.textContent = I18N[curLang].retryCam;
+  }
+}
+
+function stopCam() {
+  camActive = false;
+  if (mpCamera) { mpCamera.stop(); mpCamera = null; }
+  if (mpHands) { mpHands.close(); mpHands = null; }
+  if (videoEl.srcObject) { videoEl.srcObject.getTracks().forEach(t => t.stop()); videoEl.srcObject = null; }
+  ovCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  document.getElementById('camStartBtn').style.display = '';
+  document.getElementById('camStartBtn').textContent = I18N[curLang].startCam;
+  document.getElementById('camStatus').style.display = 'none';
+  document.getElementById('gestureHint').classList.remove('show');
+}
+
+function initMediaPipe() {
+  mpHands = new Hands({locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${f}`});
+  mpHands.setOptions({maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.65, minTrackingConfidence: 0.55});
+  mpHands.onResults(onHandResults);
+  mpCamera = new Camera(videoEl, {
+    onFrame: async () => { if (mpHands && camActive) await mpHands.send({image: videoEl}); },
+    width: 1280, height: 720
+  });
+  mpCamera.start();
+}
+
+/* ── Robust finger-curl detection ──
+   Uses distance ratio: dist(tip, wrist) / dist(mcp, wrist).
+   Open finger  → ratio notably > 1 (tip much farther from wrist than knuckle)
+   Curled finger → ratio < 1 (tip folds back toward palm/wrist)
+   This is rotation-independent (works regardless of hand angle/orientation),
+   unlike simple Y-coordinate comparisons. */
+const FINGERS = [
+  {tip: 4,  mcp: 2},  // thumb
+  {tip: 8,  mcp: 5},  // index
+  {tip: 12, mcp: 9},  // middle
+  {tip: 16, mcp: 13}, // ring
+  {tip: 20, mcp: 17}  // pinky
+];
+const WRIST = 0;
+const CLOSED_THRESH = 0.92; // tip must be this much closer to wrist than mcp to count as curled
+const OPEN_THRESH   = 1.35; // tip must be this much farther from wrist than mcp to count as extended
+
+function dist(a, b) {
+  const dx = a.x - b.x, dy = a.y - b.y;
+  return Math.sqrt(dx*dx + dy*dy);
+}
+
+function fingerCurlRatio(lm, finger) {
+  const wrist = lm[WRIST];
+  return dist(lm[finger.tip], wrist) / dist(lm[finger.mcp], wrist);
+}
+
+function isHandClosed(lm) {
+  // STRICT FULL FIST: ALL 5 fingers (incl. thumb & index) must be curled.
+  // If even one finger (e.g. index pointing out) is extended, this returns false.
+  return FINGERS.every(f => fingerCurlRatio(lm, f) < CLOSED_THRESH);
+}
+
+function isHandOpen(lm) {
+  // All 4 non-thumb fingers clearly extended (thumb excluded — its geometry varies more)
+  const nonThumb = FINGERS.slice(1);
+  return nonThumb.every(f => fingerCurlRatio(lm, f) > OPEN_THRESH);
+}
+
+let gestureState = 'neutral';
+let gestureCooldown = 0;
+
+function onHandResults(res) {
+  if (!camActive) return;
+  const W = overlayCanvas.width, H = overlayCanvas.height;
+  ovCtx.clearRect(0, 0, W, H);
+
+  const now = Date.now();
+  dotAnims.forEach((v, i) => { if (v > 0) dotAnims[i] = Math.max(0, v - 0.06); });
+
+  computeNotePosA();
+  const dotR = Math.min(W, H) * 0.065;
+  notePosA.forEach((pos, i) => {
+    const n = N[i];
+    const glow = dotAnims[i];
+
+    if (glow > 0) {
+      ovCtx.beginPath();
+      ovCtx.arc(pos.x, pos.y, dotR + 18 * glow, 0, Math.PI * 2);
+      const glowColor = n.textDark ? `rgba(220,220,220,${glow * 0.5})` : `rgba(${n.cR},${n.cG},${n.cB},${glow * 0.5})`;
+      ovCtx.strokeStyle = glowColor;
+      ovCtx.lineWidth = 6;
+      ovCtx.stroke();
+    }
+
+    ovCtx.beginPath();
+    ovCtx.arc(pos.x, pos.y, dotR * (1 + glow * 0.18), 0, Math.PI * 2);
+    if (n.textDark) {
+      ovCtx.fillStyle = `rgba(255,255,255,${0.82 + glow * 0.18})`;
+      ovCtx.fill();
+      ovCtx.strokeStyle = 'rgba(180,180,220,0.5)';
+      ovCtx.lineWidth = 2;
+      ovCtx.stroke();
+    } else {
+      ovCtx.fillStyle = `rgba(${n.cR},${n.cG},${n.cB},${0.82 + glow * 0.18})`;
+      ovCtx.fill();
+    }
+
+    ovCtx.fillStyle = n.textDark ? '#444' : 'rgba(255,255,255,0.95)';
+    ovCtx.font = `bold ${Math.round(dotR * 0.48)}px -apple-system,sans-serif`;
+    ovCtx.textAlign = 'center'; ovCtx.textBaseline = 'middle';
+    ovCtx.fillText(n.s, pos.x, pos.y);
+
+    ovCtx.fillStyle = n.textDark ? 'rgba(100,100,120,0.9)' : 'rgba(255,255,255,0.6)';
+    ovCtx.font = `${Math.round(dotR * 0.32)}px -apple-system,sans-serif`;
+    ovCtx.fillText(n.k, pos.x, pos.y + dotR + 14);
+  });
+
+  if (!res.multiHandLandmarks || !res.multiHandLandmarks.length) return;
+
+  res.multiHandLandmarks.forEach(lm => {
+    // Draw hand skeleton
+    const CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+    ovCtx.strokeStyle = 'rgba(255,255,255,0.28)'; ovCtx.lineWidth = 1.5;
+    CONNECTIONS.forEach(([a, b]) => {
+      ovCtx.beginPath();
+      ovCtx.moveTo((1 - lm[a].x) * W, lm[a].y * H);
+      ovCtx.lineTo((1 - lm[b].x) * W, lm[b].y * H);
+      ovCtx.stroke();
+    });
+
+    // Draw joints — highlight index tip
+    lm.forEach((p, idx) => {
+      const isIndexTip = idx === 8;
+      const isTip = [4, 8, 12, 16, 20].includes(idx);
+      ovCtx.beginPath();
+      ovCtx.arc((1 - p.x) * W, p.y * H, isIndexTip ? 10 : isTip ? 5 : 3.5, 0, Math.PI * 2);
+      ovCtx.fillStyle = isIndexTip ? 'rgba(255,255,255,0.96)' : isTip ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.3)';
+      ovCtx.fill();
+      if (isIndexTip) {
+        ovCtx.beginPath();
+        ovCtx.arc((1 - p.x) * W, p.y * H, 16, 0, Math.PI * 2);
+        ovCtx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ovCtx.lineWidth = 2;
+        ovCtx.stroke();
+      }
+    });
+
+    // Gesture: strict full-fist or open-hand → adjust circle radius
+    if (now > gestureCooldown) {
+      if (isHandClosed(lm) && gestureState !== 'fist') {
+        gestureState = 'fist';
+        radiusScale = Math.max(0.45, radiusScale - 0.25);
+        gestureCooldown = now + 800;
+        toast(I18N[curLang].toastIn);
+      } else if (isHandOpen(lm) && gestureState !== 'open') {
+        gestureState = 'open';
+        radiusScale = Math.min(1.6, radiusScale + 0.25);
+        gestureCooldown = now + 800;
+        toast(I18N[curLang].toastOut);
+      } else if (!isHandClosed(lm) && !isHandOpen(lm)) {
+        gestureState = 'neutral';
+      }
+    }
+
+    // INDEX FINGERTIP ONLY (landmark 8) triggers notes
+    const indexTip = lm[8];
+    const ipx = (1 - indexTip.x) * W;
+    const ipy = indexTip.y * H;
+
+    notePosA.forEach((pos, ni) => {
+      const dx = ipx - pos.x, dy = ipy - pos.y;
+      if (Math.sqrt(dx * dx + dy * dy) < dotR && now > hitCDA[ni]) {
+        hitCDA[ni] = now + 280;
+        triggerCamDot(ni);
+      }
+    });
+  });
+}
+
+function triggerCamDot(i) {
+  playNote(i);
+  dotAnims[i] = 1.0;
+  toast(I18N[curLang].toastNote(N[i].s, N[i].k));
+  vibrate(30);
+}
+
+/* ════════════════════════════════════════
+   INIT
+════════════════════════════════════════ */
+renderI18n();
+setTimeout(resizeOverlay, 100);
+</script>
+</body>
+</html>
